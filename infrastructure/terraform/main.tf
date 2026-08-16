@@ -77,7 +77,7 @@ module "eks" {
   subnet_ids = module.vpc.private_subnets
 
   # Enable OIDC for IRSA (IAM Roles for Service Accounts)
-  enable_irsa = true
+  # (Enabled by default in v20, enable_irsa variable was removed)
 
   cluster_endpoint_private_access = true
   cluster_endpoint_public_access  = true   # Disable in hardened prod
@@ -118,11 +118,13 @@ module "eks" {
         nodegroup    = "payment"
         "pci-scope"  = "true"
       }
-      taints = [{
-        key    = "pci-scope"
-        value  = "true"
-        effect = "NO_SCHEDULE"
-      }]
+      taints = {
+        dedicated = {
+          key    = "pci-scope"
+          value  = "true"
+          effect = "NO_SCHEDULE"
+        }
+      }
     }
 
     # ── Spot nodes for burst capacity ─────────────────────

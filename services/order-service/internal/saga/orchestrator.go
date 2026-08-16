@@ -143,11 +143,20 @@ func (o *Orchestrator) HandleInventoryReserved(ctx context.Context, ev events.In
 		return fmt.Errorf("saga.HandleInventoryReserved: update state: %w", err)
 	}
 
+	var ord order.Order
+	if err := json.Unmarshal(rec.Payload, &ord); err != nil {
+		return fmt.Errorf("saga.HandleInventoryReserved: unmarshal payload: %w", err)
+	}
+
 	// Emit PaymentRequested event to Kafka (payment-service will consume it)
 	paymentReq := events.PaymentRequestedPayload{
-		OrderID:        ev.OrderID,
-		IdempotencyKey: fmt.Sprintf("payment-%s", ev.OrderID), // deterministic key
-		// Amount and PaymentMethodToken populated from saga payload
+		OrderID:            ev.OrderID,
+		CustomerID:         ord.CustomerID,
+		IdempotencyKey:     fmt.Sprintf("payment-%s", ev.OrderID), // deterministic key
+		Amount:             ord.TotalAmount,
+		Currency:           ord.Currency,
+		PaymentMethodToken: "mock-token", // In a real app, this comes from order metadata
+		Gateway:            "stripe",
 	}
 
 	if err := o.producer.Publish(ctx, "payment-events", ev.OrderID, events.EventEnvelope{
@@ -217,6 +226,11 @@ func (o *Orchestrator) HandlePaymentCompleted(ctx context.Context, ev events.Pay
 		return fmt.Errorf("saga.HandlePaymentCompleted: update state: %w", err)
 	}
 
+	var ord order.Order
+	if err := json.Unmarshal(rec.Payload, &ord); err != nil {
+		return fmt.Errorf("saga.HandlePaymentCompleted: unmarshal payload: %w", err)
+	}
+
 	// Publish OrderConfirmed
 	if err := o.producer.Publish(ctx, "order-events", ev.OrderID, events.EventEnvelope{
 		EventType:     events.EventTypeOrderConfirmed,
@@ -224,8 +238,9 @@ func (o *Orchestrator) HandlePaymentCompleted(ctx context.Context, ev events.Pay
 		AggregateType: "ORDER",
 		Payload: events.OrderConfirmedPayload{
 			OrderID:     ev.OrderID,
+			CustomerID:  ord.CustomerID,
 			PaymentID:   ev.PaymentID,
-			Amount:      ev.Amount,
+			TotalAmount: ev.Amount,
 			Currency:    ev.Currency,
 			ConfirmedAt: time.Now().UTC(),
 		},

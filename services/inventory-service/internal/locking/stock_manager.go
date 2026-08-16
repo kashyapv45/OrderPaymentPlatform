@@ -187,7 +187,7 @@ func (m *StockManager) casReserve(ctx context.Context, tx *sql.Tx, item Reservat
 		WHERE
 			product_id    = $2
 			AND version   = $3          -- CAS condition
-			AND available_qty >= $1`,   -- double-check qty in same statement
+			AND available_qty >= $1`, // double-check qty in same statement
 		item.Quantity, item.ProductID, currentVersion,
 	)
 	if err != nil {

@@ -170,14 +170,14 @@ func (rw *responseWriter) WriteHeader(code int) {
 
 // UnaryTracingInterceptor adds OTEL tracing to every gRPC unary call.
 func UnaryTracingInterceptor(tracer trace.Tracer) grpc.UnaryServerInterceptor {
-	return func(ctx interface{ Done() <-chan struct{} }, req interface{}, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (interface{}, error) {
+	return func(ctx context.Context, req interface{}, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (interface{}, error) {
 		return handler(ctx, req)
 	}
 }
 
 // UnaryLoggingInterceptor logs each gRPC call with method and duration.
 func UnaryLoggingInterceptor(log *zap.Logger) grpc.UnaryServerInterceptor {
-	return func(ctx interface{ Done() <-chan struct{} }, req interface{}, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (interface{}, error) {
+	return func(ctx context.Context, req interface{}, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (interface{}, error) {
 		start := time.Now()
 		resp, err := handler(ctx, req)
 		log.Info("grpc call",
@@ -191,7 +191,7 @@ func UnaryLoggingInterceptor(log *zap.Logger) grpc.UnaryServerInterceptor {
 
 // UnaryRecoveryInterceptor catches panics and converts them to gRPC errors.
 func UnaryRecoveryInterceptor(log *zap.Logger) grpc.UnaryServerInterceptor {
-	return func(ctx interface{ Done() <-chan struct{} }, req interface{}, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (resp interface{}, err error) {
+	return func(ctx context.Context, req interface{}, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (resp interface{}, err error) {
 		defer func() {
 			if r := recover(); r != nil {
 				log.Error("panic in gRPC handler", zap.Any("panic", r), zap.String("method", info.FullMethod))

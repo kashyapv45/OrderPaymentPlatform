@@ -157,7 +157,7 @@ func (m *Manager) StoreResponse(ctx context.Context, idempotencyKey string, resp
 	}
 
 	if mutex != nil {
-		if _, err := mutex.Unlock(); err != nil {
+		if ok, err := mutex.Unlock(); !ok || err != nil {
 			m.log.Warn("StoreResponse: failed to release Redlock", zap.String("key", idempotencyKey), zap.Error(err))
 		}
 	}
