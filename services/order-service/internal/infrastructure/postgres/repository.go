@@ -398,10 +398,20 @@ func (r *OrderRepository) getItemsByOrderID(ctx context.Context, orderID string)
 }
 
 // Stubs — production implementations would use encoding/json properly.
-func addressToJSON(_ order.Address) string { return "{}" }
-func metadataToJSON(_ map[string]string) string { return "{}" }
-func orderCreatedPayloadJSON(_ *order.Order) string { return "{}" }
-func marshalJSON(_ interface{}) ([]byte, error) { return []byte("{}"), nil }
+func addressToJSON(_ order.Address) string {
+	return "{}"
+}
+
+func metadataToJSON(_ map[string]string) string {
+	return "{}"
+}
+func orderCreatedPayloadJSON(_ *order.Order) string {
+	return "{}"
+}
+
+func marshalJSON(_ interface{}) ([]byte, error) {
+	return []byte("{}"), nil
+}
 func nullableString(s string) interface{} {
 	if s == "" {
 		return nil

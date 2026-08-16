@@ -22,15 +22,13 @@ import (
 // State represents the saga's coordination state (separate from order status).
 type State string
 
-const (
-	StateStarted State = "STARTED"
-	StateInventoryRequested State = "INVENTORY_REQUESTED"
-	StateInventoryReserved State = "INVENTORY_RESERVED"
-	StatePaymentRequested State = "PAYMENT_REQUESTED"
-	StateCompleted State = "COMPLETED"
-	StateCompensating State = "COMPENSATING"
-	StateCanceled State = "CANCELED"
-)
+const StateStarted State = "STARTED"
+const StateInventoryRequested State = "INVENTORY_REQUESTED"
+const StateInventoryReserved State = "INVENTORY_RESERVED"
+const StatePaymentRequested State = "PAYMENT_REQUESTED"
+const StateCompleted State = "COMPLETED"
+const StateCompensating State = "COMPENSATING"
+const StateCanceled State = "CANCELED"
 
 // Record holds the persisted saga state for an order.
 type Record struct {
