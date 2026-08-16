@@ -1,0 +1,102 @@
+# ============================================================
+# golangci-lint configuration
+# Docs: https://golangci-lint.run/usage/configuration/
+# ============================================================
+
+run:
+  timeout: 5m
+  go: "1.22"
+  # Only lint files that have changed (faster in CI)
+  allow-parallel-runners: true
+
+output:
+  format: colored-line-number
+  print-issued-lines: true
+  print-linter-name: true
+
+linters:
+  enable:
+    - errcheck        # Check for unchecked errors
+    - gosimple        # Simplify code
+    - govet           # Vet Go source code
+    - ineffassign     # Detect ineffectual assignments
+    - staticcheck     # Staticcheck is a go vet on steroids
+    - unused          # Check for unused code
+    - gofmt           # Check formatting
+    - goimports       # Check imports grouping
+    - misspell        # Find commonly misspelled words
+    - revive          # Drop-in replacement for golint
+    - gosec           # Security checks
+    - noctx           # Find http.NewRequest without context
+    - bodyclose       # Check HTTP response body is closed
+    - exhaustive      # Check exhaustiveness of enum switches
+    - gocritic        # Opinionated linter
+  disable:
+    - depguard        # Too restrictive for this project
+    - wsl             # Whitespace linter — too noisy
+    - godot           # Comment should end in period — too noisy
+    - nlreturn        # Newline requirements — too noisy
+    - gochecknoglobals # We use some globals intentionally (metrics)
+
+linters-settings:
+  errcheck:
+    check-type-assertions: false  # Allow t := x.(T) without check
+    check-blank: false
+
+  govet:
+    enable-all: false
+    enable:
+      - shadow
+      - composites
+
+  revive:
+    rules:
+      - name: exported
+        disabled: true  # Don't require comments on all exports during dev
+      - name: unused-parameter
+        disabled: true  # Allow unused params in interface implementations
+
+  gosec:
+    excludes:
+      - G104  # Errors unhandled — covered by errcheck
+      - G304  # File path provided as taint input — acceptable in this context
+      - G401  # Weak crypto — not applicable (we use standard TLS)
+
+  misspell:
+    locale: US
+
+  goimports:
+    local-prefixes: github.com/org/platform
+
+  gocritic:
+    disabled-checks:
+      - hugeParam       # Acceptable for domain structs
+      - rangeValCopy    # Fine for small value types
+
+issues:
+  # Maximum issues per linter
+  max-issues-per-linter: 50
+  max-same-issues: 10
+
+  # Don't fail on these in generated files
+  exclude-rules:
+    - path: "_test\\.go"
+      linters:
+        - errcheck
+        - gosec
+        - gocritic
+
+    - path: "cmd/main\\.go"
+      linters:
+        - gochecknoglobals
+
+    # Ignore "exported function should have comment" in internal packages
+    - path: "internal/"
+      linters:
+        - revive
+      text: "exported"
+
+  # Exclude common false positives
+  exclude:
+    - "Error return value of .((os\\.)?std(out|err)\\..*|.*Close|.*Flush|os\\.Remove(All)?|.*printf?|os\\.(Un)?Setenv). is not checked"
+    - "SA1019:"   # Deprecated API usage — we'll update incrementally
