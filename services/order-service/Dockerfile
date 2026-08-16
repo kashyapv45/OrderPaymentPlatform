@@ -15,6 +15,10 @@ WORKDIR /build
 COPY go.work ./
 COPY shared/ ./shared/
 COPY databases/ ./databases/
+COPY services/payment-service/go.mod ./services/payment-service/go.mod
+COPY services/payment-service/go.sum ./services/payment-service/go.sum
+COPY services/inventory-service/go.mod ./services/inventory-service/go.mod
+COPY services/inventory-service/go.sum ./services/inventory-service/go.sum
 COPY services/order-service/ ./services/order-service/
 
 WORKDIR /build/services/order-service
