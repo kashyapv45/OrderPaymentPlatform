@@ -1,0 +1,264 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+env:
+  GO_VERSION: "1.22"
+  REGISTRY: ghcr.io
+  IMAGE_BASE: ghcr.io/${{ github.repository_owner }}/platform
+
+jobs:
+  # ── Lint & Vet ────────────────────────────────────────────────
+  lint:
+    name: Lint & Static Analysis
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: golangci-lint (order-service)
+        uses: golangci/golangci-lint-action@v4
+        with:
+          working-directory: services/order-service
+          args: --timeout=5m
+
+      - name: golangci-lint (payment-service)
+        uses: golangci/golangci-lint-action@v4
+        with:
+          working-directory: services/payment-service
+          args: --timeout=5m
+
+      - name: golangci-lint (inventory-service)
+        uses: golangci/golangci-lint-action@v4
+        with:
+          working-directory: services/inventory-service
+          args: --timeout=5m
+
+  # ── Unit Tests ────────────────────────────────────────────────
+  test:
+    name: Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: Run tests (order-service)
+        working-directory: services/order-service
+        run: |
+          go test -v -race -coverprofile=coverage.out -covermode=atomic ./...
+          go tool cover -func=coverage.out | tail -1
+
+      - name: Run tests (payment-service)
+        working-directory: services/payment-service
+        run: go test -v -race -coverprofile=coverage.out ./...
+
+      - name: Run tests (inventory-service)
+        working-directory: services/inventory-service
+        run: go test -v -race -coverprofile=coverage.out ./...
+
+      - name: Upload coverage report
+        uses: codecov/codecov-action@v4
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+
+  # ── OPA Policy Tests ──────────────────────────────────────────
+  opa-tests:
+    name: OPA Policy Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install OPA
+        run: |
+          curl -L -o opa https://openpolicyagent.org/downloads/v0.63.0/opa_linux_amd64_static
+          chmod +x opa && sudo mv opa /usr/local/bin/
+
+      - name: Test OPA policies
+        run: opa test security/opa-policies/ -v
+
+  # ── Integration Tests ─────────────────────────────────────────
+  integration-test:
+    name: Integration Tests
+    runs-on: ubuntu-latest
+    needs: [lint, test]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: order_db_test
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports: ["5432:5432"]
+
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+
+      - name: Run integration tests
+        env:
+          ORDER_DB_DSN: "postgres://test:test@localhost:5432/order_db_test?sslmode=disable"
+          REDIS_CLUSTER_NODES: "localhost:6379"
+          INTEGRATION_TEST: "true"
+        working-directory: services/order-service
+        run: go test -v -tags integration ./...
+
+  # ── Build & Push Docker Images ────────────────────────────────
+  build:
+    name: Build Docker Images
+    runs-on: ubuntu-latest
+    needs: [test, opa-tests]
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'
+    permissions:
+      contents: read
+      packages: write
+
+    strategy:
+      matrix:
+        service: [order-service, payment-service, inventory-service]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE_BASE }}/${{ matrix.service }}
+          tags: |
+            type=ref,event=branch
+            type=sha,prefix={{branch}}-
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build and push
+        uses: docker/build-push-action@v5
+        with:
+          context: services/${{ matrix.service }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # ── Deploy to Staging ─────────────────────────────────────────
+  deploy-staging:
+    name: Deploy to Staging
+    runs-on: ubuntu-latest
+    needs: [build]
+    if: github.ref == 'refs/heads/develop'
+    environment:
+      name: staging
+      url: https://staging.platform.example.com
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_STAGING_ROLE_ARN }}
+          aws-region: us-east-1
+
+      - name: Update kubeconfig
+        run: aws eks update-kubeconfig --name platform-staging --region us-east-1
+
+      - name: Deploy to staging via Helm
+        run: |
+          for service in order-service payment-service inventory-service; do
+            helm upgrade --install $service infrastructure/helm/$service \
+              --namespace ${service%%-service} \
+              --set image.tag=${{ github.sha }} \
+              --set environment=staging \
+              --wait --timeout 5m
+          done
+
+      - name: Run smoke tests
+        run: |
+          kubectl run smoke-test --image=ghcr.io/org/platform/smoke-test:latest \
+            --restart=Never --rm --attach \
+            -- smoke-test --env=staging
+
+  # ── Deploy to Production ──────────────────────────────────────
+  deploy-production:
+    name: Deploy to Production (Canary)
+    runs-on: ubuntu-latest
+    needs: [deploy-staging]
+    if: github.ref == 'refs/heads/main'
+    environment:
+      name: production
+      url: https://platform.example.com
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (production)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_PROD_ROLE_ARN }}
+          aws-region: us-east-1
+
+      - name: Canary deploy (5% traffic)
+        run: |
+          helm upgrade order-service infrastructure/helm/order-service \
+            --namespace order \
+            --set image.tag=${{ github.sha }} \
+            --set canary.enabled=true \
+            --set canary.weight=5
+
+      - name: Monitor canary for 5 minutes
+        run: |
+          sleep 300
+          ERROR_RATE=$(kubectl exec -n observability deploy/prometheus -- \
+            promtool query instant 'http://localhost:9090' \
+            'sum(rate(http_requests_total{job="order-service",status=~"5.."}[5m])) / sum(rate(http_requests_total{job="order-service"}[5m]))')
+          if (( $(echo "$ERROR_RATE > 0.001" | bc -l) )); then
+            echo "Error rate too high: $ERROR_RATE — rolling back"
+            helm rollback order-service --namespace order
+            exit 1
+          fi
+
+      - name: Promote to full production (100% traffic)
+        run: |
+          for service in order-service payment-service inventory-service; do
+            helm upgrade $service infrastructure/helm/$service \
+              --namespace ${service%%-service} \
+              --set image.tag=${{ github.sha }} \
+              --set canary.enabled=false \
+              --wait --timeout 10m
+          done

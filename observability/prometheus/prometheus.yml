@@ -1,0 +1,118 @@
+global:
+  scrape_interval:     15s
+  evaluation_interval: 15s
+  external_labels:
+    environment: production
+    cluster: platform-prod
+
+# ── Alertmanager ──────────────────────────────────────────────
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+# ── Recording Rules ───────────────────────────────────────────
+rule_files:
+  - "rules/order_service_rules.yaml"
+  - "rules/payment_service_rules.yaml"
+  - "rules/kafka_rules.yaml"
+  - "rules/postgres_rules.yaml"
+
+# ── Scrape Configs ────────────────────────────────────────────
+scrape_configs:
+
+  # ── Order Service ─────────────────────────────────────────
+  - job_name: "order-service"
+    kubernetes_sd_configs:
+      - role: pod
+        namespaces:
+          names: ["order"]
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
+        action: keep
+        regex: "true"
+      - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_port]
+        action: replace
+        target_label: __address__
+        regex: (.+)
+        replacement: "${1}"
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: "go_.*"
+        action: keep   # Only keep Go runtime metrics we care about
+
+  # ── Payment Service ───────────────────────────────────────
+  - job_name: "payment-service"
+    kubernetes_sd_configs:
+      - role: pod
+        namespaces:
+          names: ["payment"]
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
+        action: keep
+        regex: "true"
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
+
+  # ── Inventory Service ─────────────────────────────────────
+  - job_name: "inventory-service"
+    kubernetes_sd_configs:
+      - role: pod
+        namespaces:
+          names: ["inventory"]
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
+        action: keep
+        regex: "true"
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
+
+  # ── Kafka Exporter ────────────────────────────────────────
+  - job_name: "kafka-exporter"
+    static_configs:
+      - targets: ["kafka-exporter:9308"]
+    metric_relabel_configs:
+      - source_labels: [topic]
+        target_label: kafka_topic
+
+  # ── PostgreSQL Exporter ───────────────────────────────────
+  - job_name: "postgres-exporter"
+    static_configs:
+      - targets:
+          - "order-postgres-exporter:9187"
+          - "payment-postgres-exporter:9187"
+          - "inventory-postgres-exporter:9187"
+
+  # ── PgBouncer Exporter ────────────────────────────────────
+  - job_name: "pgbouncer-exporter"
+    static_configs:
+      - targets: ["pgbouncer-exporter:9127"]
+
+  # ── Redis Exporter ────────────────────────────────────────
+  - job_name: "redis-exporter"
+    static_configs:
+      - targets: ["redis-exporter:9121"]
+
+  # ── Istio / Envoy Sidecar Metrics ─────────────────────────
+  - job_name: "istio-mesh"
+    kubernetes_sd_configs:
+      - role: pod
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_container_name]
+        action: keep
+        regex: "istio-proxy"
+      - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_port]
+        action: replace
+        target_label: __address__
+
+  # ── Node Exporter ─────────────────────────────────────────
+  - job_name: "node-exporter"
+    kubernetes_sd_configs:
+      - role: node
+    relabel_configs:
+      - action: labelmap
+        regex: __meta_kubernetes_node_label_(.+)

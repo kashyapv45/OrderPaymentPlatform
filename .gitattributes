@@ -1,0 +1,31 @@
+# ============================================================
+# .gitattributes — Normalize line endings across OS
+# Ensures files are LF in the repo regardless of OS
+# ============================================================
+
+# Default: normalize all text files to LF in the repo
+* text=auto eol=lf
+
+# Explicitly handle common file types
+*.go        text eol=lf
+*.proto     text eol=lf
+*.md        text eol=lf
+*.yml       text eol=lf
+*.yaml      text eol=lf
+*.json      text eol=lf
+*.sql       text eol=lf
+*.tf        text eol=lf
+*.rego      text eol=lf
+*.sh        text eol=lf
+*.env       text eol=lf
+Dockerfile  text eol=lf
+Makefile    text eol=lf
+
+# Binary files — never modify line endings
+*.png       binary
+*.jpg       binary
+*.gif       binary
+*.ico       binary
+*.zip       binary
+*.tar.gz    binary
+*.wasm      binary

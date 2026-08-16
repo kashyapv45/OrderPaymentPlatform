@@ -1,0 +1,79 @@
+# ============================================================
+# Enterprise Order & Payment Platform — Namespace Manifests
+# ============================================================
+
+---
+# Order Service Namespace
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: order
+  labels:
+    kubernetes.io/metadata.name: order
+    istio-injection: enabled
+    environment: production
+    team: platform-engineering
+
+---
+# Payment Service Namespace (PCI isolated)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: payment
+  labels:
+    kubernetes.io/metadata.name: payment
+    istio-injection: enabled
+    pci-scope: "true"
+    environment: production
+    team: platform-engineering
+
+---
+# Inventory Service Namespace
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: inventory
+  labels:
+    kubernetes.io/metadata.name: inventory
+    istio-injection: enabled
+    environment: production
+    team: platform-engineering
+
+---
+# Data Services (Kafka, Debezium, Schema Registry)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: data
+  labels:
+    kubernetes.io/metadata.name: data
+    istio-injection: enabled
+
+---
+# Observability Stack
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: observability
+  labels:
+    kubernetes.io/metadata.name: observability
+    istio-injection: enabled
+
+---
+# Security (OPA, SPIRE)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: security
+  labels:
+    kubernetes.io/metadata.name: security
+
+---
+# Ingress (API Gateway)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ingress
+  labels:
+    kubernetes.io/metadata.name: ingress
+    istio-injection: enabled

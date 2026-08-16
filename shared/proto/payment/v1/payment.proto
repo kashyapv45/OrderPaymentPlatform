@@ -1,0 +1,89 @@
+syntax = "proto3";
+
+package payment.v1;
+
+option go_package = "github.com/org/platform/shared/proto/payment/v1;paymentv1";
+
+import "google/protobuf/timestamp.proto";
+
+// ============================================================
+// Payment Service gRPC API
+// ============================================================
+
+service PaymentService {
+  // Process a payment for an order (idempotent)
+  rpc ProcessPayment(ProcessPaymentRequest) returns (ProcessPaymentResponse);
+  // Get payment status by order ID
+  rpc GetPayment(GetPaymentRequest) returns (GetPaymentResponse);
+  // Refund a payment
+  rpc RefundPayment(RefundPaymentRequest) returns (RefundPaymentResponse);
+}
+
+message ProcessPaymentRequest {
+  string order_id              = 1;
+  string customer_id           = 2;
+  string idempotency_key       = 3;
+  double amount                = 4;
+  string currency              = 5;
+  string payment_method_token  = 6; // tokenized card / payment method
+  string gateway               = 7; // "stripe" | "braintree"
+  map<string, string> metadata = 8;
+}
+
+message ProcessPaymentResponse {
+  string         payment_id        = 1;
+  PaymentStatus  status            = 2;
+  string         gateway_payment_id = 3;
+  double         amount_charged    = 4;
+  string         currency          = 5;
+  google.protobuf.Timestamp processed_at = 6;
+  string         failure_code      = 7;
+  string         failure_message   = 8;
+}
+
+message GetPaymentRequest {
+  string order_id = 1;
+}
+
+message GetPaymentResponse {
+  Payment payment = 1;
+}
+
+message RefundPaymentRequest {
+  string order_id        = 1;
+  string payment_id      = 2;
+  double amount          = 3;  // 0 = full refund
+  string reason          = 4;
+  string idempotency_key = 5;
+}
+
+message RefundPaymentResponse {
+  bool   success     = 1;
+  string refund_id   = 2;
+  double amount_refunded = 3;
+  google.protobuf.Timestamp refunded_at = 4;
+}
+
+message Payment {
+  string        payment_id         = 1;
+  string        order_id           = 2;
+  string        customer_id        = 3;
+  PaymentStatus status             = 4;
+  double        amount             = 5;
+  string        currency           = 6;
+  string        gateway            = 7;
+  string        gateway_payment_id = 8;
+  string        failure_code       = 9;
+  string        failure_message    = 10;
+  google.protobuf.Timestamp created_at   = 11;
+  google.protobuf.Timestamp processed_at = 12;
+}
+
+enum PaymentStatus {
+  PAYMENT_STATUS_UNSPECIFIED = 0;
+  PAYMENT_STATUS_PENDING     = 1;
+  PAYMENT_STATUS_PROCESSING  = 2;
+  PAYMENT_STATUS_COMPLETED   = 3;
+  PAYMENT_STATUS_FAILED      = 4;
+  PAYMENT_STATUS_REFUNDED    = 5;
+}

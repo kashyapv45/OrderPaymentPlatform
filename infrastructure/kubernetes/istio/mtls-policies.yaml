@@ -1,0 +1,171 @@
+---
+# ============================================================
+# Istio Service Mesh — mTLS & Authorization Policies
+# Enforce zero-trust east-west security across all namespaces
+# ============================================================
+
+# ── PeerAuthentication: Enforce mTLS for ALL pods ────────────
+apiVersion: security.istio.io/v1beta1
+kind: PeerAuthentication
+metadata:
+  name: default-strict-mtls
+  namespace: istio-system   # applies cluster-wide
+spec:
+  mtls:
+    mode: STRICT   # Reject all non-mTLS traffic
+
+---
+# ── PeerAuthentication: Per-namespace (belt & suspenders) ────
+apiVersion: security.istio.io/v1beta1
+kind: PeerAuthentication
+metadata:
+  name: payment-namespace-strict-mtls
+  namespace: payment
+spec:
+  mtls:
+    mode: STRICT
+
+---
+# ── AuthorizationPolicy: Allow order→payment gRPC ────────────
+# Only pods in the 'order' namespace with the order-service SA
+# can call the payment-service gRPC endpoint.
+apiVersion: security.istio.io/v1beta1
+kind: AuthorizationPolicy
+metadata:
+  name: payment-service-allow-order
+  namespace: payment
+spec:
+  selector:
+    matchLabels:
+      app: payment-service
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals:
+              - "cluster.local/ns/order/sa/order-service-sa"
+      to:
+        - operation:
+            ports: ["9091"]
+            methods: ["POST"]
+
+---
+# ── AuthorizationPolicy: Allow observability scraping ─────────
+apiVersion: security.istio.io/v1beta1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-prometheus-scrape
+  namespace: payment
+spec:
+  selector:
+    matchLabels:
+      app: payment-service
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            namespaces: ["observability"]
+      to:
+        - operation:
+            ports: ["9200"]
+
+---
+# ── AuthorizationPolicy: Deny everything else ─────────────────
+apiVersion: security.istio.io/v1beta1
+kind: AuthorizationPolicy
+metadata:
+  name: payment-service-deny-all
+  namespace: payment
+spec:
+  selector:
+    matchLabels:
+      app: payment-service
+  action: DENY
+  rules:
+    - from:
+        - source:
+            notNamespaces: ["order", "ingress", "observability", "istio-system"]
+
+---
+# ── DestinationRule: mTLS for all outbound calls ──────────────
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: default-mtls-destination
+  namespace: istio-system
+spec:
+  host: "*.cluster.local"
+  trafficPolicy:
+    tls:
+      mode: ISTIO_MUTUAL
+
+---
+# ── DestinationRule: Circuit Breaker for Payment Service ──────
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: payment-service-circuit-breaker
+  namespace: order
+spec:
+  host: payment-service.payment.svc.cluster.local
+  trafficPolicy:
+    connectionPool:
+      tcp:
+        maxConnections: 100
+      http:
+        h2UpgradePolicy: UPGRADE
+        http1MaxPendingRequests: 50
+        http2MaxRequests: 200
+    outlierDetection:
+      consecutive5xxErrors: 5
+      interval: 10s
+      baseEjectionTime: 30s
+      maxEjectionPercent: 50
+      minHealthPercent: 50
+    tls:
+      mode: ISTIO_MUTUAL
+
+---
+# ── DestinationRule: Circuit Breaker for Inventory Service ────
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: inventory-service-circuit-breaker
+  namespace: order
+spec:
+  host: inventory-service.inventory.svc.cluster.local
+  trafficPolicy:
+    connectionPool:
+      http:
+        http2MaxRequests: 500
+        http1MaxPendingRequests: 100
+    outlierDetection:
+      consecutive5xxErrors: 10
+      interval: 10s
+      baseEjectionTime: 15s
+      maxEjectionPercent: 30
+    tls:
+      mode: ISTIO_MUTUAL
+
+---
+# ── VirtualService: Retry + Timeout for payment calls ─────────
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: payment-service-retry
+  namespace: order
+spec:
+  hosts:
+    - payment-service.payment.svc.cluster.local
+  http:
+    - timeout: 5s
+      retries:
+        attempts: 3
+        perTryTimeout: 2s
+        retryOn: "5xx,reset,connect-failure,retriable-4xx"
+        retryRemoteLocalities: true
+      route:
+        - destination:
+            host: payment-service.payment.svc.cluster.local
+            port:
+              number: 9091

@@ -1,0 +1,212 @@
+groups:
+
+  # ── Order Service SLI Alerts ─────────────────────────────────
+  - name: order_service_sli
+    interval: 30s
+    rules:
+
+      # SLO: p99 order creation latency < 500ms
+      - alert: OrderServiceHighLatency
+        expr: |
+          histogram_quantile(0.99,
+            sum(rate(http_request_duration_seconds_bucket{
+              job="order-service",
+              handler="/v1/orders",
+              method="POST"
+            }[5m])) by (le)
+          ) > 0.5
+        for: 2m
+        labels:
+          severity: warning
+          team: platform
+          slo: latency
+        annotations:
+          summary: "Order Service p99 latency exceeds 500ms SLO"
+          description: "p99 order creation latency is {{ $value | humanizeDuration }}. SLO threshold: 500ms."
+          runbook_url: "https://wiki.example.com/runbooks/order-latency"
+
+      # SLO: Availability > 99.99%
+      - alert: OrderServiceHighErrorRate
+        expr: |
+          sum(rate(http_requests_total{job="order-service", status=~"5.."}[5m]))
+          /
+          sum(rate(http_requests_total{job="order-service"}[5m]))
+          > 0.001
+        for: 1m
+        labels:
+          severity: critical
+          team: platform
+          slo: availability
+        annotations:
+          summary: "Order Service error rate exceeds 0.1% (P0)"
+          description: "Error rate is {{ $value | humanizePercentage }}. Immediate investigation required."
+          runbook_url: "https://wiki.example.com/runbooks/order-errors"
+
+      # Saga stuck detection
+      - alert: SagaStuckOrders
+        expr: |
+          count(
+            time() - saga_last_updated_timestamp_seconds{
+              state!~"COMPLETED|CANCELLED"
+            } > 900
+          ) > 0
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "{{ $value }} sagas stuck in intermediate state > 15 minutes"
+          description: "Sagas appear to be stuck. Check DLQ and Kafka consumer health."
+          runbook_url: "https://wiki.example.com/runbooks/stuck-sagas"
+
+  # ── Payment Service SLI Alerts ───────────────────────────────
+  - name: payment_service_sli
+    interval: 30s
+    rules:
+
+      # SLO: Payment success rate > 99.9%
+      - alert: PaymentFailureRateHigh
+        expr: |
+          1 - (
+            sum(rate(payment_requests_total{status="completed"}[5m]))
+            /
+            sum(rate(payment_requests_total[5m]))
+          ) > 0.001
+        for: 1m
+        labels:
+          severity: critical
+          team: platform
+          slo: payment-reliability
+          pagerduty: "true"
+        annotations:
+          summary: "Payment failure rate exceeds 0.1% SLO (P0)"
+          description: "Payment failure rate is {{ $value | humanizePercentage }}. Possible double-charge risk."
+          runbook_url: "https://wiki.example.com/runbooks/payment-failures"
+
+      # Circuit Breaker open on payment service
+      - alert: PaymentCircuitBreakerOpen
+        expr: |
+          resilience4j_circuitbreaker_state{
+            name="payment-gateway",
+            state="open"
+          } == 1
+        for: 30s
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "Payment gateway circuit breaker is OPEN"
+          description: "Circuit breaker for payment gateway has tripped. Orders will fail payment step."
+          runbook_url: "https://wiki.example.com/runbooks/circuit-breaker"
+
+      # Idempotency key Redis failures
+      - alert: IdempotencyRedisUnhealthy
+        expr: |
+          rate(redis_command_errors_total{command="get"}[5m]) > 0.1
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Redis idempotency key lookups failing"
+          description: "Redis error rate {{ $value }}/s. Falling back to DB idempotency checks."
+
+  # ── Kafka Consumer Lag Alerts ─────────────────────────────────
+  - name: kafka_consumer_lag
+    interval: 60s
+    rules:
+
+      - alert: KafkaConsumerLagHigh
+        expr: |
+          kafka_consumer_group_lag{
+            consumergroup=~"(order|payment|inventory)-service-cg"
+          } > 10000
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Kafka consumer group {{ $labels.consumergroup }} lag is high: {{ $value }}"
+          description: "Consumer lag > 10k messages for 5 minutes. Check service pod count and health."
+          runbook_url: "https://wiki.example.com/runbooks/kafka-lag"
+
+      - alert: KafkaDLQMessageAccumulating
+        expr: |
+          kafka_topic_partition_current_offset{topic="platform.dlq"} -
+          kafka_topic_partition_current_offset{topic="platform.dlq"} offset 30m
+          > 100
+        for: 10m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "DLQ is accumulating messages: {{ $value }} new messages in 30 minutes"
+          description: "Dead letter queue growing. Messages are failing after all retries."
+          runbook_url: "https://wiki.example.com/runbooks/dlq"
+
+  # ── Database Alerts ───────────────────────────────────────────
+  - name: database_health
+    interval: 30s
+    rules:
+
+      - alert: PgBouncerConnectionPoolSaturated
+        expr: |
+          pgbouncer_pools_cl_active{database="order_db"}
+          /
+          pgbouncer_pools_cl_maxwait_seconds{database="order_db"}
+          > 0.9
+        for: 2m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "PgBouncer connection pool > 90% saturated"
+          description: "PgBouncer active connections at {{ $value | humanizePercentage }} capacity."
+
+      - alert: PostgresReplicationLagHigh
+        expr: |
+          pg_replication_lag_seconds > 30
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "PostgreSQL replication lag > 30 seconds"
+          description: "Read replica lag is {{ $value | humanizeDuration }}. CQRS reads may be stale."
+
+      - alert: WALSlotLagDangerous
+        expr: |
+          pg_replication_slots_pg_wal_lsn_diff{slot_name="debezium_slot"} > 10737418240
+        for: 2m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "Debezium WAL slot lag > 10GB — risk of disk exhaustion"
+          description: "PostgreSQL cannot reclaim WAL space while Debezium slot is lagging."
+          runbook_url: "https://wiki.example.com/runbooks/wal-slot-lag"
+
+  # ── Inventory Alerts ──────────────────────────────────────────
+  - name: inventory_health
+    interval: 60s
+    rules:
+
+      - alert: LowStockWarning
+        expr: |
+          inventory_stock_available_qty < inventory_stock_reorder_point
+        for: 0m
+        labels:
+          severity: info
+          team: platform
+        annotations:
+          summary: "Product {{ $labels.product_id }} ({{ $labels.sku }}) below reorder point"
+          description: "Available qty: {{ $value }}. Reorder action recommended."
+
+      - alert: StockReservationExpiryBacklog
+        expr: |
+          count(inventory_active_reservations_expiring_soon_total) > 1000
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Large number of reservations expiring soon"
+          description: "{{ $value }} reservations expire in the next 5 minutes. Monitor for stock spikes."

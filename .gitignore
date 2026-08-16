@@ -1,0 +1,69 @@
+# ============================================================
+# .gitignore — Order & Payment Platform
+# ============================================================
+
+# ── Environment / Secrets ────────────────────────────────────
+.env
+*.env.local
+*.env.*.local
+secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+
+# ── Go ───────────────────────────────────────────────────────
+# Compiled binaries
+/services/*/bin/
+/services/*/*.exe
+/bin/
+
+# Test cache and coverage
+*.test
+*.out
+coverage.out
+coverage.html
+*.prof
+
+# Go workspace (if using go work)
+go.work
+go.work.sum
+
+# ── Terraform ─────────────────────────────────────────────────
+infrastructure/terraform/.terraform/
+infrastructure/terraform/.terraform.lock.hcl
+infrastructure/terraform/terraform.tfstate
+infrastructure/terraform/terraform.tfstate.backup
+infrastructure/terraform/*.tfvars       # May contain secrets
+infrastructure/terraform/override.tf
+infrastructure/terraform/override.tf.json
+
+# ── Docker ────────────────────────────────────────────────────
+# Don't ignore docker-compose.yml — it IS the local dev config
+
+# ── IDE / Editor ─────────────────────────────────────────────
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# ── OS Files ─────────────────────────────────────────────────
+desktop.ini
+ehthumbs.db
+
+# ── Generated Code ────────────────────────────────────────────
+# Proto generated Go files (committed separately or generated in CI)
+# shared/proto/**/*.pb.go
+# shared/proto/**/*_grpc.pb.go
+
+# ── Logs ─────────────────────────────────────────────────────
+*.log
+logs/
+
+# ── Temporary Files ───────────────────────────────────────────
+tmp/
+temp/
+*.tmp

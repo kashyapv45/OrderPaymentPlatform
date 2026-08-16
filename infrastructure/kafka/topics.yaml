@@ -1,0 +1,149 @@
+---
+# ============================================================
+# Kafka Topic Configurations
+# Apply via: kafka-topics.sh --bootstrap-server $BROKERS
+#            --create --topic <name> --config ...
+#
+# OR via Confluent Cloud / MSK Topic Management API
+# ============================================================
+
+# Each topic uses aggregate_id (order_id / product_id) as
+# the partition key to preserve strict per-entity ordering.
+
+topics:
+
+  # ── Order Events ─────────────────────────────────────────────
+  - name: order-events
+    description: |
+      All order lifecycle events: OrderCreated, OrderConfirmed, OrderCancelled.
+      Produced by: Order Service (via Debezium CDC from outbox table).
+      Consumed by: Inventory Service, Payment Service, Analytics.
+    partitions: 24          # 24 partitions → ~8k msg/s at 350 msg/s/partition
+    replication_factor: 3
+    min_insync_replicas: 2
+    configs:
+      cleanup.policy: "delete"
+      retention.ms: "604800000"    # 7 days
+      retention.bytes: "10737418240" # 10GB per partition
+      compression.type: "lz4"
+      max.message.bytes: "10485760"  # 10MB max message
+      message.timestamp.type: "CreateTime"
+      unclean.leader.election.enable: "false"  # Prevent data loss
+    partition_key: "aggregate_id (order_id)"
+
+  # ── Inventory Events ──────────────────────────────────────────
+  - name: inventory-events
+    description: |
+      Inventory reservation lifecycle: InventoryReserved, InventoryFailed, InventoryReleased.
+      Produced by: Inventory Service.
+      Consumed by: Order Service (saga orchestrator).
+    partitions: 24
+    replication_factor: 3
+    min_insync_replicas: 2
+    configs:
+      cleanup.policy: "delete"
+      retention.ms: "604800000"
+      compression.type: "lz4"
+      unclean.leader.election.enable: "false"
+    partition_key: "aggregate_id (order_id)"
+
+  # ── Payment Events ────────────────────────────────────────────
+  - name: payment-events
+    description: |
+      Payment lifecycle: PaymentRequested, PaymentCompleted, PaymentFailed, PaymentRefunded.
+      Produced by: Order Service (PaymentRequested saga step) and Payment Service.
+      Consumed by: Order Service (saga orchestrator), Analytics.
+    partitions: 24
+    replication_factor: 3
+    min_insync_replicas: 2
+    configs:
+      cleanup.policy: "delete"
+      retention.ms: "604800000"
+      compression.type: "lz4"
+      unclean.leader.election.enable: "false"
+    partition_key: "aggregate_id (order_id)"
+
+  # ── Saga Commands ─────────────────────────────────────────────
+  - name: saga-commands
+    description: |
+      Internal saga orchestration commands: ReleaseInventoryRequested, etc.
+      Produced and consumed by: Order Service.
+    partitions: 12
+    replication_factor: 3
+    min_insync_replicas: 2
+    configs:
+      cleanup.policy: "delete"
+      retention.ms: "86400000"    # 1 day (commands are short-lived)
+      compression.type: "lz4"
+    partition_key: "order_id"
+
+  # ── Dead Letter Queue ─────────────────────────────────────────
+  - name: platform.dlq
+    description: |
+      Messages that failed all retry attempts across all consumers.
+      Monitored 24/7 via PagerDuty alerts.
+      Manual inspection and replay tooling required.
+    partitions: 6
+    replication_factor: 3
+    min_insync_replicas: 2
+    configs:
+      cleanup.policy: "delete"
+      retention.ms: "2592000000"    # 30 days (for investigation)
+      compression.type: "lz4"
+    partition_key: "original_topic + original_key"
+
+  # ── CQRS Read Model Events ────────────────────────────────────
+  - name: order-read-model-updates
+    description: |
+      Compacted topic for CQRS read model projections.
+      Each message is the latest full state of an order summary.
+      Consumers: Order history API, dashboard, search indexers.
+    partitions: 12
+    replication_factor: 3
+    min_insync_replicas: 2
+    configs:
+      cleanup.policy: "compact"     # Log compaction: keep latest per key
+      min.cleanable.dirty.ratio: "0.5"
+      segment.ms: "600000"          # 10 minute segments
+      compression.type: "lz4"
+    partition_key: "order_id (latest-value semantics)"
+
+# ── Consumer Group Configurations ────────────────────────────
+consumer_groups:
+
+  - name: order-service-cg
+    description: "Order Service consuming inventory and payment event callbacks"
+    topics:
+      - inventory-events
+      - payment-events
+    auto_offset_reset: earliest
+    enable_auto_commit: false     # Manual commit after processing
+    max_poll_records: 100
+    session_timeout_ms: 30000
+    heartbeat_interval_ms: 10000
+
+  - name: payment-service-cg
+    description: "Payment Service consuming payment-requested events from saga"
+    topics:
+      - payment-events
+    auto_offset_reset: earliest
+    enable_auto_commit: false
+    max_poll_records: 50          # Lower batch size for payment processing
+    session_timeout_ms: 30000
+
+  - name: inventory-service-cg
+    description: "Inventory Service consuming order events to trigger reservations"
+    topics:
+      - order-events
+      - saga-commands           # Receives release commands from saga
+    auto_offset_reset: earliest
+    enable_auto_commit: false
+    max_poll_records: 200
+
+  - name: dlq-processor-cg
+    description: "DLQ processor for manual retry and alerting"
+    topics:
+      - platform.dlq
+    auto_offset_reset: earliest
+    enable_auto_commit: false
+    max_poll_records: 10
