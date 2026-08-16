@@ -11,12 +11,16 @@ RUN apk add --no-cache git ca-certificates tzdata
 
 WORKDIR /build
 
-# Cache dependencies separately (Docker layer cache optimization)
-COPY go.mod go.sum ./
-RUN go mod download && go mod verify
+# Copy workspace definitions and required modules
+COPY go.work go.work.sum ./
+COPY shared/ ./shared/
+COPY databases/ ./databases/
+COPY services/order-service/ ./services/order-service/
 
-# Copy source code
-COPY . .
+WORKDIR /build/services/order-service
+
+# Cache dependencies
+RUN go mod download && go mod verify
 
 # Build the binary with optimizations
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
@@ -41,7 +45,7 @@ COPY --from=builder /bin/order-service /order-service
 # Copy goose for init container migrations
 COPY --from=builder /root/go/bin/goose /goose
 # Copy migration files
-COPY --from=builder /build/../../databases/order-service/migrations /migrations
+COPY --from=builder /build/databases/order-service/migrations /migrations
 
 # Non-root user
 USER 65534:65534
