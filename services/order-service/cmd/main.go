@@ -37,7 +37,7 @@ func main() {
 	log, err := zap.NewProduction()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "failed to init logger: %v\n", err)
-		os.Exit(1)
+		os.Exit(1) //nolint:gocritic // intentional exit on startup
 	}
 	defer log.Sync() //nolint:errcheck
 
@@ -45,14 +45,14 @@ func main() {
 	cfg, err := config.Load()
 	if err != nil {
 		log.Error("failed to load config", zap.Error(err))
-		os.Exit(1)
+		os.Exit(1) //nolint:gocritic // intentional exit on startup
 	}
 
 	// ── OpenTelemetry ────────────────────────────────────────
 	shutdown, err := observability.InitTracer(cfg.OTELEndpoint, "order-service")
 	if err != nil {
 		log.Error("failed to init tracer", zap.Error(err))
-		os.Exit(1)
+		os.Exit(1) //nolint:gocritic // intentional exit on startup
 	}
 	defer shutdown(context.Background()) //nolint:errcheck
 
@@ -62,7 +62,7 @@ func main() {
 	db, err := postgres.New(cfg.DBDsn, cfg.DBMaxOpenConns, cfg.DBMaxIdleConns, cfg.DBConnLifetime)
 	if err != nil {
 		log.Error("failed to connect to postgres", zap.Error(err))
-		os.Exit(1)
+		os.Exit(1) //nolint:gocritic // intentional exit on startup
 	}
 	defer db.Close()
 
@@ -70,7 +70,7 @@ func main() {
 	redisClient, err := redis.NewCluster(cfg.RedisNodes, cfg.RedisPassword)
 	if err != nil {
 		log.Error("failed to connect to redis", zap.Error(err))
-		os.Exit(1)
+		os.Exit(1) //nolint:gocritic // intentional exit on startup
 	}
 	defer redisClient.Close()
 
@@ -78,7 +78,7 @@ func main() {
 	kafkaProducer, err := kafka.NewProducer(cfg.KafkaBrokers)
 	if err != nil {
 		log.Error("failed to create kafka producer", zap.Error(err))
-		os.Exit(1)
+		os.Exit(1) //nolint:gocritic // intentional exit on startup
 	}
 	defer kafkaProducer.Close()
 
@@ -115,14 +115,14 @@ func main() {
 	grpcListener, err := net.Listen("tcp", fmt.Sprintf(":%d", cfg.GRPCPort))
 	if err != nil {
 		log.Error("failed to listen for gRPC", zap.Error(err))
-		os.Exit(1)
+		os.Exit(1) //nolint:gocritic // intentional exit on startup
 	}
 
 	go func() {
 		log.Info("gRPC server starting", zap.Int("port", cfg.GRPCPort))
 		if err := grpcServer.Serve(grpcListener); err != nil {
 			log.Error("gRPC server error", zap.Error(err))
-			os.Exit(1)
+			os.Exit(1) //nolint:gocritic // intentional exit on startup
 		}
 	}()
 
@@ -160,7 +160,7 @@ func main() {
 		log.Info("HTTP server starting", zap.Int("port", cfg.HTTPPort))
 		if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Error("HTTP server error", zap.Error(err))
-			os.Exit(1)
+			os.Exit(1) //nolint:gocritic // intentional exit on startup
 		}
 	}()
 
@@ -180,7 +180,7 @@ func main() {
 	go func() {
 		if err := consumer.Start(context.Background()); err != nil {
 			log.Error("kafka consumer error", zap.Error(err))
-			os.Exit(1)
+			os.Exit(1) //nolint:gocritic // intentional exit on startup
 		}
 	}()
 

@@ -23,13 +23,13 @@ import (
 type State string
 
 const (
-	StateStarted             State = "STARTED"
-	StateInventoryRequested  State = "INVENTORY_REQUESTED"
-	StateInventoryReserved   State = "INVENTORY_RESERVED"
-	StatePaymentRequested    State = "PAYMENT_REQUESTED"
-	StateCompleted           State = "COMPLETED"
-	StateCompensating        State = "COMPENSATING"
-	StateCanceled            State = "CANCELED"
+	StateStarted State = "STARTED"
+	StateInventoryRequested State = "INVENTORY_REQUESTED"
+	StateInventoryReserved State = "INVENTORY_RESERVED"
+	StatePaymentRequested State = "PAYMENT_REQUESTED"
+	StateCompleted State = "COMPLETED"
+	StateCompensating State = "COMPENSATING"
+	StateCanceled State = "CANCELED"
 )
 
 // Record holds the persisted saga state for an order.
@@ -198,7 +198,7 @@ func (o *Orchestrator) HandleInventoryFailed(ctx context.Context, ev events.Inve
 		return fmt.Errorf("saga.HandleInventoryFailed: publish OrderCancelled: %w", err)
 	}
 
-	o.log.Warn("saga: inventory failed, order cancelled",
+	o.log.Warn("saga: inventory failed, order canceled",
 		zap.String("order_id", ev.OrderID),
 		zap.String("reason", ev.Reason),
 	)

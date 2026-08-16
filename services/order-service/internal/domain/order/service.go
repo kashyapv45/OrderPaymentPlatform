@@ -18,12 +18,12 @@ import (
 // ── Domain Errors ─────────────────────────────────────────────
 
 var (
-	ErrOrderNotFound       = errors.New("order not found")
-	ErrDuplicateRequest    = errors.New("duplicate request: idempotency key already used")
-	ErrInvalidStatus       = errors.New("order status transition not allowed")
-	ErrInsufficientItems   = errors.New("order must have at least one item")
-	ErrInvalidAmount       = errors.New("order total amount must be positive")
-	ErrUnauthorized        = errors.New("unauthorized: user does not own this order")
+	ErrOrderNotFound = errors.New("order not found")
+	ErrDuplicateRequest = errors.New("duplicate request: idempotency key already used")
+	ErrInvalidStatus = errors.New("order status transition not allowed")
+	ErrInsufficientItems = errors.New("order must have at least one item")
+	ErrInvalidAmount = errors.New("order total amount must be positive")
+	ErrUnauthorized = errors.New("unauthorized: user does not own this order")
 )
 
 // ── Domain Types ──────────────────────────────────────────────
