@@ -664,7 +664,7 @@ CREATE TABLE orders (
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     confirmed_at    TIMESTAMPTZ,
-    cancelled_at    TIMESTAMPTZ,
+    canceled_at     TIMESTAMPTZ,
     version         INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX idx_orders_customer_id ON orders(customer_id, created_at DESC);

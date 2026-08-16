@@ -44,13 +44,15 @@ func main() {
 	// ── Config ───────────────────────────────────────────────
 	cfg, err := config.Load()
 	if err != nil {
-		log.Fatal("failed to load config", zap.Error(err))
+		log.Error("failed to load config", zap.Error(err))
+		os.Exit(1)
 	}
 
 	// ── OpenTelemetry ────────────────────────────────────────
 	shutdown, err := observability.InitTracer(cfg.OTELEndpoint, "order-service")
 	if err != nil {
-		log.Fatal("failed to init tracer", zap.Error(err))
+		log.Error("failed to init tracer", zap.Error(err))
+		os.Exit(1)
 	}
 	defer shutdown(context.Background()) //nolint:errcheck
 
@@ -59,33 +61,36 @@ func main() {
 	// ── Database ─────────────────────────────────────────────
 	db, err := postgres.New(cfg.DBDsn, cfg.DBMaxOpenConns, cfg.DBMaxIdleConns, cfg.DBConnLifetime)
 	if err != nil {
-		log.Fatal("failed to connect to postgres", zap.Error(err))
+		log.Error("failed to connect to postgres", zap.Error(err))
+		os.Exit(1)
 	}
 	defer db.Close()
 
 	// ── Redis ────────────────────────────────────────────────
 	redisClient, err := redis.NewCluster(cfg.RedisNodes, cfg.RedisPassword)
 	if err != nil {
-		log.Fatal("failed to connect to redis", zap.Error(err))
+		log.Error("failed to connect to redis", zap.Error(err))
+		os.Exit(1)
 	}
 	defer redisClient.Close()
 
 	// ── Kafka Producer ───────────────────────────────────────
 	kafkaProducer, err := kafka.NewProducer(cfg.KafkaBrokers)
 	if err != nil {
-		log.Fatal("failed to create kafka producer", zap.Error(err))
+		log.Error("failed to create kafka producer", zap.Error(err))
+		os.Exit(1)
 	}
 	defer kafkaProducer.Close()
 
 	// ── Repositories ─────────────────────────────────────────
-	orderRepo   := postgres.NewOrderRepository(db, tracer)
-	outboxRepo  := postgres.NewOutboxRepository(db, tracer)
-	sagaRepo    := postgres.NewSagaRepository(db, tracer)
+	orderRepo := postgres.NewOrderRepository(db, tracer)
+	outboxRepo := postgres.NewOutboxRepository(db, tracer)
+	sagaRepo := postgres.NewSagaRepository(db, tracer)
 	idempotencyCache := redis.NewIdempotencyCache(redisClient, cfg.IdempotencyTTL)
 
 	// ── Domain Services ──────────────────────────────────────
-	orchestrator := saga.NewOrchestrator(orderRepo, sagaRepo, outboxRepo, kafkaProducer, log, tracer)
-	orderSvc     := order.NewService(orderRepo, outboxRepo, idempotencyCache, orchestrator, log, tracer)
+	orchestrator := saga.NewOrchestrator(sagaRepo, outboxRepo, kafkaProducer, log, tracer)
+	orderSvc := order.NewService(orderRepo, outboxRepo, idempotencyCache, orchestrator, log, tracer)
 
 	// ── Start Saga Timeout Scanner (background goroutine) ────
 	go orchestrator.RunTimeoutScanner(context.Background(), 30*time.Second)
@@ -109,13 +114,15 @@ func main() {
 
 	grpcListener, err := net.Listen("tcp", fmt.Sprintf(":%d", cfg.GRPCPort))
 	if err != nil {
-		log.Fatal("failed to listen for gRPC", zap.Error(err))
+		log.Error("failed to listen for gRPC", zap.Error(err))
+		os.Exit(1)
 	}
 
 	go func() {
 		log.Info("gRPC server starting", zap.Int("port", cfg.GRPCPort))
 		if err := grpcServer.Serve(grpcListener); err != nil {
-			log.Fatal("gRPC server error", zap.Error(err))
+			log.Error("gRPC server error", zap.Error(err))
+			os.Exit(1)
 		}
 	}()
 
@@ -132,7 +139,7 @@ func main() {
 	httpHandler.RegisterRoutes(r)
 
 	// Health & readiness probes
-	r.Get("/health",   func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	r.Get("/health", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	r.Get("/readiness", func(w http.ResponseWriter, r *http.Request) {
 		if err := db.PingContext(r.Context()); err != nil {
 			http.Error(w, "db not ready", http.StatusServiceUnavailable)
@@ -152,7 +159,8 @@ func main() {
 	go func() {
 		log.Info("HTTP server starting", zap.Int("port", cfg.HTTPPort))
 		if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Fatal("HTTP server error", zap.Error(err))
+			log.Error("HTTP server error", zap.Error(err))
+			os.Exit(1)
 		}
 	}()
 
@@ -171,7 +179,8 @@ func main() {
 
 	go func() {
 		if err := consumer.Start(context.Background()); err != nil {
-			log.Fatal("kafka consumer error", zap.Error(err))
+			log.Error("kafka consumer error", zap.Error(err))
+			os.Exit(1)
 		}
 	}()
 

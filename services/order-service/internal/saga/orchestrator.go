@@ -29,7 +29,7 @@ const (
 	StatePaymentRequested    State = "PAYMENT_REQUESTED"
 	StateCompleted           State = "COMPLETED"
 	StateCompensating        State = "COMPENSATING"
-	StateCancelled           State = "CANCELLED"
+	StateCanceled            State = "CANCELED"
 )
 
 // Record holds the persisted saga state for an order.
@@ -64,7 +64,6 @@ type KafkaProducer interface {
 
 // Orchestrator drives the saga workflow for the order lifecycle.
 type Orchestrator struct {
-	orderRepo Repository
 	sagaRepo  Repository
 	outbox    order.OutboxRepository
 	producer  KafkaProducer
@@ -74,7 +73,6 @@ type Orchestrator struct {
 
 // NewOrchestrator creates a new saga Orchestrator.
 func NewOrchestrator(
-	orderRepo order.Repository,
 	sagaRepo Repository,
 	outbox order.OutboxRepository,
 	producer KafkaProducer,
@@ -90,7 +88,7 @@ func NewOrchestrator(
 	}
 }
 
-// Start initialises the saga record for a newly created order.
+// Start initializes the saga record for a newly created order.
 // The outbox table already contains the OrderCreated event — Debezium
 // will relay it to Kafka, which triggers the Inventory Service.
 func (o *Orchestrator) Start(ctx context.Context, ord *order.Order) error {

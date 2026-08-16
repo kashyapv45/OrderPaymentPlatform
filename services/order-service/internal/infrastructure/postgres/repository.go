@@ -182,11 +182,11 @@ func (r *OrderRepository) MarkConfirmed(ctx context.Context, id string, paymentI
 	return err
 }
 
-// MarkCancelled sets the order to CANCELLED.
-func (r *OrderRepository) MarkCancelled(ctx context.Context, id string, reason string) error {
+// MarkCanceled sets the order to CANCELED.
+func (r *OrderRepository) MarkCanceled(ctx context.Context, id string, reason string) error {
 	_, err := r.db.ExecContext(ctx, `
 		UPDATE orders
-		SET status = 'CANCELLED', cancelled_at = NOW(), updated_at = NOW(),
+		SET status = 'CANCELED', canceled_at = NOW(), updated_at = NOW(),
 		    metadata = metadata || jsonb_build_object('cancel_reason', $2)
 		WHERE id = $1`,
 		id, reason,
@@ -353,7 +353,7 @@ func (r *SagaRepository) ListTimedOut(ctx context.Context, before time.Time) ([]
 
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT id, order_id, state, payload, last_event, retry_count, timeout_at, created_at, updated_at
-		FROM saga_records WHERE timeout_at < $1 AND state NOT IN ('COMPLETED', 'CANCELLED')
+		FROM saga_records WHERE timeout_at < $1 AND state NOT IN ('COMPLETED', 'CANCELED')
 		ORDER BY timeout_at ASC LIMIT 100`, before,
 	)
 	if err != nil {

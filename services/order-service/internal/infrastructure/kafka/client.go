@@ -36,7 +36,7 @@ func NewProducer(brokers []string) (*Producer, error) {
 	return &Producer{client: client}, nil
 }
 
-// Publish serialises value to JSON and produces it to the given topic.
+// Publish serializes value to JSON and produces it to the given topic.
 func (p *Producer) Publish(ctx context.Context, topic, key string, value interface{}) error {
 	data, err := json.Marshal(value)
 	if err != nil {

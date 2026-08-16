@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS orders (
     created_at       TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
     updated_at       TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
     confirmed_at     TIMESTAMPTZ,
-    cancelled_at     TIMESTAMPTZ,
+    canceled_at      TIMESTAMPTZ,
     version          INTEGER      NOT NULL DEFAULT 1,
     CONSTRAINT orders_pkey PRIMARY KEY (id),
     CONSTRAINT orders_idempotency_key_unique UNIQUE (idempotency_key),
@@ -155,14 +155,14 @@ SELECT
     o.currency,
     o.created_at,
     o.confirmed_at,
-    o.cancelled_at,
+    o.canceled_at,
     COUNT(i.id) AS item_count,
     SUM(i.quantity) AS total_items
 FROM orders o
 LEFT JOIN order_items i ON i.order_id = o.id
 GROUP BY o.id, o.customer_id, o.tenant_id, o.status,
          o.total_amount, o.currency, o.created_at,
-         o.confirmed_at, o.cancelled_at;
+         o.confirmed_at, o.canceled_at;
 
 -- +goose StatementEnd
 

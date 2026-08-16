@@ -38,18 +38,18 @@ const (
 	StatusPaymentProcessing    Status = "PAYMENT_PROCESSING"
 	StatusConfirmed            Status = "CONFIRMED"
 	StatusCompensating         Status = "COMPENSATING"
-	StatusCancelled            Status = "CANCELLED"
+	StatusCanceled             Status = "CANCELED"
 )
 
 // AllowedTransitions defines valid state machine transitions.
 var AllowedTransitions = map[Status][]Status{
-	StatusPending:            {StatusInventoryReserving, StatusCancelled},
+	StatusPending: {StatusInventoryReserving, StatusCanceled},
 	StatusInventoryReserving: {StatusInventoryReserved, StatusCompensating},
-	StatusInventoryReserved:  {StatusPaymentProcessing, StatusCompensating},
-	StatusPaymentProcessing:  {StatusConfirmed, StatusCompensating},
-	StatusCompensating:       {StatusCancelled},
-	StatusConfirmed:          {}, // terminal
-	StatusCancelled:          {}, // terminal
+	StatusInventoryReserved: {StatusPaymentProcessing, StatusCompensating},
+	StatusPaymentProcessing: {StatusConfirmed, StatusCompensating},
+	StatusCompensating: {StatusCanceled},
+	StatusConfirmed: {}, // terminal
+	StatusCanceled: {}, // terminal
 }
 
 // Order is the central aggregate of this bounded context.
@@ -68,7 +68,7 @@ type Order struct {
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	ConfirmedAt     *time.Time
-	CancelledAt     *time.Time
+	CanceledAt      *time.Time
 }
 
 // Item represents a single line item within an order.
@@ -123,7 +123,7 @@ type Repository interface {
 	UpdateStatus(ctx context.Context, id string, newStatus Status, expectedVersion int) error
 	ListByCustomer(ctx context.Context, customerID, tenantID string, limit int, cursor string) ([]*Order, string, error)
 	MarkConfirmed(ctx context.Context, id string, paymentID string) error
-	MarkCancelled(ctx context.Context, id string, reason string) error
+	MarkCanceled(ctx context.Context, id string, reason string) error
 }
 
 // OutboxRepository persists domain events in the transactional outbox.
@@ -297,7 +297,7 @@ func (s *Service) GetOrder(ctx context.Context, orderID, customerID, tenantID st
 	return o, nil
 }
 
-// CancelOrder transitions an order to CANCELLED and triggers compensation.
+// CancelOrder transitions an order to CANCELED and triggers compensation.
 func (s *Service) CancelOrder(ctx context.Context, orderID, customerID, reason string) error {
 	ctx, span := s.tracer.Start(ctx, "order.Service.CancelOrder",
 		trace.WithAttributes(attribute.String("order_id", orderID)),
@@ -314,16 +314,16 @@ func (s *Service) CancelOrder(ctx context.Context, orderID, customerID, reason s
 	}
 
 	// Only cancellable in terminal-pending states
-	if o.Status == StatusConfirmed || o.Status == StatusCancelled {
+	if o.Status == StatusConfirmed || o.Status == StatusCanceled {
 		return fmt.Errorf("%w: cannot cancel order in status %s", ErrInvalidStatus, o.Status)
 	}
 
-	if err := s.repo.MarkCancelled(ctx, orderID, reason); err != nil {
+	if err := s.repo.MarkCanceled(ctx, orderID, reason); err != nil {
 		span.RecordError(err)
 		return fmt.Errorf("failed to cancel order: %w", err)
 	}
 
-	s.log.Info("order cancelled",
+	s.log.Info("order canceled",
 		zap.String("order_id", orderID),
 		zap.String("reason", reason),
 	)
