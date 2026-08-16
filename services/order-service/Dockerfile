@@ -12,7 +12,7 @@ RUN apk add --no-cache git ca-certificates tzdata
 WORKDIR /build
 
 # Copy workspace definitions and required modules
-COPY go.work go.work.sum ./
+COPY go.work ./
 COPY shared/ ./shared/
 COPY databases/ ./databases/
 COPY services/order-service/ ./services/order-service/
