@@ -1,0 +1,8 @@
+go 1.22
+
+use (
+	./services/order-service
+	./services/payment-service
+	./services/inventory-service
+	./shared
+)

@@ -16,6 +16,9 @@ jobs:
   lint:
     name: Lint & Static Analysis
     runs-on: ubuntu-latest
+    # Suppress the Node 20 deprecation info message from golangci-lint-action
+    env:
+      ACTIONS_ALLOW_USE_UNSECURE_NODE_VERSION: true
     strategy:
       fail-fast: false
       matrix:
@@ -28,21 +31,21 @@ jobs:
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: true
-          cache-dependency-path: services/${{ matrix.service }}/go.mod
+          cache-dependency-path: |
+            go.work
+            services/${{ matrix.service }}/go.mod
+            shared/go.mod
 
-      # Tidy dependencies so golangci-lint can resolve imports
-      - name: Go mod tidy
-        working-directory: services/${{ matrix.service }}
-        run: go mod tidy
+      # go work sync resolves all cross-module imports within the workspace
+      - name: Go workspace sync
+        run: go work sync
 
-      # v6 uses Node 24 — fixes the Node 20 deprecation warning
       - name: golangci-lint (${{ matrix.service }})
         uses: golangci/golangci-lint-action@v6
         with:
           version: v1.59.1
           working-directory: services/${{ matrix.service }}
           args: --timeout=5m --config=../../.golangci.yml
-          skip-cache: false
 
   # ── Unit Tests ────────────────────────────────────────────────
   test:
@@ -60,36 +63,41 @@ jobs:
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: true
-          cache-dependency-path: services/${{ matrix.service }}/go.mod
+          cache-dependency-path: |
+            go.work
+            services/${{ matrix.service }}/go.mod
+            shared/go.mod
 
-      - name: Go mod download
-        working-directory: services/${{ matrix.service }}
-        run: go mod download
+      - name: Go workspace sync
+        run: go work sync
 
       - name: Run tests (${{ matrix.service }})
         working-directory: services/${{ matrix.service }}
         run: |
-          go test -v -race \
-            -coverprofile=coverage.out \
-            -covermode=atomic \
-            ./...
+          # Run tests if any exist; skip gracefully if not yet written
+          if find . -name '*_test.go' | grep -q .; then
+            go test -v -race \
+              -coverprofile=coverage.out \
+              -covermode=atomic \
+              ./...
+          else
+            echo "No test files found in ${{ matrix.service }} — skipping"
+          fi
 
       - name: Coverage summary
         working-directory: services/${{ matrix.service }}
         run: |
           if [ -f coverage.out ]; then
             go tool cover -func=coverage.out | tail -1
-          else
-            echo "No coverage file generated (no test files yet)"
           fi
 
       - name: Upload coverage
-        if: matrix.service == 'order-service'
+        if: matrix.service == 'order-service' && hashFiles('services/order-service/coverage.out') != ''
         uses: codecov/codecov-action@v4
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           directory: services/${{ matrix.service }}
-          fail_ci_if_error: false   # Don't fail if Codecov is unavailable
+          fail_ci_if_error: false
 
   # ── OPA Policy Tests ──────────────────────────────────────────
   opa-tests:

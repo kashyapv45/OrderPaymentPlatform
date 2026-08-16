@@ -25,8 +25,7 @@ coverage.out
 coverage.html
 *.prof
 
-# Go workspace (if using go work)
-go.work
+# go.work.sum is optional — generated automatically
 go.work.sum
 
 # ── Terraform ─────────────────────────────────────────────────
