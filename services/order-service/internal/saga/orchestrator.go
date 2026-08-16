@@ -32,15 +32,15 @@ const StateCanceled State = "CANCELED"
 
 // Record holds the persisted saga state for an order.
 type Record struct {
-	ID          string
-	OrderID     string
-	State       State
-	Payload     json.RawMessage
-	LastEvent   string
-	RetryCount  int
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	TimeoutAt   time.Time
+	ID string
+	OrderID string
+	State State
+	Payload json.RawMessage
+	LastEvent string
+	RetryCount int
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	TimeoutAt time.Time
 }
 
 // ── Ports ─────────────────────────────────────────────────────
