@@ -32,15 +32,15 @@ const StateCanceled State = "CANCELED"
 
 // Record holds the persisted saga state for an order.
 type Record struct {
-	ID string
-	OrderID string
-	State State
-	Payload json.RawMessage
-	LastEvent string
+	ID         string
+	OrderID    string
+	State      State
+	Payload    json.RawMessage
+	LastEvent  string
 	RetryCount int
-	CreatedAt time.Time
-	UpdatedAt time.Time
-	TimeoutAt time.Time
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+	TimeoutAt  time.Time
 }
 
 // ── Ports ─────────────────────────────────────────────────────
@@ -62,11 +62,11 @@ type KafkaProducer interface {
 
 // Orchestrator drives the saga workflow for the order lifecycle.
 type Orchestrator struct {
-	sagaRepo  Repository
-	outbox    order.OutboxRepository
-	producer  KafkaProducer
-	log       *zap.Logger
-	tracer    trace.Tracer
+	sagaRepo Repository
+	outbox   order.OutboxRepository
+	producer KafkaProducer
+	log      *zap.Logger
+	tracer   trace.Tracer
 }
 
 // NewOrchestrator creates a new saga Orchestrator.

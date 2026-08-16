@@ -30,85 +30,85 @@ var ErrUnauthorized = errors.New("unauthorized: user does not own this order")
 type Status string
 
 const (
-	StatusPending Status = "PENDING"
+	StatusPending            Status = "PENDING"
 	StatusInventoryReserving Status = "INVENTORY_RESERVING"
-	StatusInventoryReserved Status = "INVENTORY_RESERVED"
-	StatusPaymentProcessing Status = "PAYMENT_PROCESSING"
-	StatusConfirmed Status = "CONFIRMED"
-	StatusCompensating Status = "COMPENSATING"
-	StatusCanceled Status = "CANCELED"
+	StatusInventoryReserved  Status = "INVENTORY_RESERVED"
+	StatusPaymentProcessing  Status = "PAYMENT_PROCESSING"
+	StatusConfirmed          Status = "CONFIRMED"
+	StatusCompensating       Status = "COMPENSATING"
+	StatusCanceled           Status = "CANCELED"
 )
 
 // AllowedTransitions defines valid state machine transitions.
 var AllowedTransitions = map[Status][]Status{
-	StatusPending: {StatusInventoryReserving, StatusCanceled},
+	StatusPending:            {StatusInventoryReserving, StatusCanceled},
 	StatusInventoryReserving: {StatusInventoryReserved, StatusCompensating},
-	StatusInventoryReserved: {StatusPaymentProcessing, StatusCompensating},
-	StatusPaymentProcessing: {StatusConfirmed, StatusCompensating},
-	StatusCompensating: {StatusCanceled},
-	StatusConfirmed: {}, // terminal
-	StatusCanceled: {}, // terminal
+	StatusInventoryReserved:  {StatusPaymentProcessing, StatusCompensating},
+	StatusPaymentProcessing:  {StatusConfirmed, StatusCompensating},
+	StatusCompensating:       {StatusCanceled},
+	StatusConfirmed:          {}, // terminal
+	StatusCanceled:           {}, // terminal
 }
 
 // Order is the central aggregate of this bounded context.
 type Order struct {
-	ID string
-	CustomerID string
-	TenantID string
-	IdempotencyKey string
-	Status Status
-	Items []Item
-	TotalAmount float64
-	Currency string
+	ID              string
+	CustomerID      string
+	TenantID        string
+	IdempotencyKey  string
+	Status          Status
+	Items           []Item
+	TotalAmount     float64
+	Currency        string
 	ShippingAddress Address
-	Metadata map[string]string
-	Version int
-	CreatedAt time.Time
-	UpdatedAt time.Time
-	ConfirmedAt *time.Time
-	CanceledAt *time.Time
-	StatusReason string
+	Metadata        map[string]string
+	Version         int
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	ConfirmedAt     *time.Time
+	CanceledAt      *time.Time
+	StatusReason    string
 }
 
 // Item represents a single line item within an order.
 type Item struct {
-	ID string
-	OrderID string
-	ProductID string
-	SKU string
-	Name string
-	Quantity int
-	UnitPrice float64
+	ID         string
+	OrderID    string
+	ProductID  string
+	SKU        string
+	Name       string
+	Quantity   int
+	UnitPrice  float64
 	TotalPrice float64
 }
 
 // Address is the shipping destination.
 type Address struct {
-	Line1 string
-	Line2 string
-	City string
-	State string
-	Zip string
+	Line1   string
+	Line2   string
+	City    string
+	State   string
+	Zip     string
 	Country string
 }
 
 // CreateOrderCommand is the input for placing a new order.
 type CreateOrderCommand struct {
-	CustomerID string
-	TenantID string
-	IdempotencyKey string
-	Items []ItemInput
+	CustomerID      string
+	TenantID        string
+	IdempotencyKey  string
+	Items           []ItemInput
 	ShippingAddress Address
-	Currency string
-	Metadata map[string]string
+	Currency        string
+	Metadata        map[string]string
 }
 
 // ItemInput is the raw input for an order line item.
 type ItemInput struct {
 	ProductID string
-	SKU string
-	Name string
-	Quantity int
+	SKU       string
+	Name      string
+	Quantity  int
 	UnitPrice float64
 }
 
