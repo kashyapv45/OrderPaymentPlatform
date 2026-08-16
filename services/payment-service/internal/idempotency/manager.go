@@ -128,7 +128,7 @@ func (m *Manager) CheckOrLock(ctx context.Context, idempotencyKey string) (*Cach
 	// Re-check after acquiring lock (TOCTOU guard)
 	val, err = m.redis.Get(ctx, redisKey).Bytes()
 	if err == nil {
-		_ = mutex.Unlock()
+		_, _ = mutex.Unlock()
 		var cached CachedResponse
 		_ = json.Unmarshal(val, &cached)
 		return &cached, nil, ErrDuplicateKey

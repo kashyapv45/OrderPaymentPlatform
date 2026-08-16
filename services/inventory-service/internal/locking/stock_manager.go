@@ -78,10 +78,10 @@ func (m *StockManager) Reserve(ctx context.Context, orderID string, items []Rese
 	results := make([]ReservationResult, 0, len(items))
 
 	for _, item := range items {
-		result, err := m.reserveItemWithRetry(ctx, tx, orderID, item)
-		if err != nil {
-			span.RecordError(err)
-			return nil, err // triggers tx.Rollback() via defer
+		result, errItem := m.reserveItemWithRetry(ctx, tx, orderID, item)
+		if errItem != nil {
+			span.RecordError(errItem)
+			return nil, errItem // triggers tx.Rollback() via defer
 		}
 		results = append(results, *result)
 	}
@@ -237,15 +237,15 @@ func (m *StockManager) Release(ctx context.Context, orderID string) error {
 	var reservations []reservationRow
 	for rows.Next() {
 		var r reservationRow
-		if err := rows.Scan(&r.ProductID, &r.Quantity); err != nil {
-			return err
+		if scanErr := rows.Scan(&r.ProductID, &r.Quantity); scanErr != nil {
+			return scanErr
 		}
 		reservations = append(reservations, r)
 	}
 
 	// Return stock for each reservation
 	for _, r := range reservations {
-		_, err := tx.ExecContext(ctx, `
+		_, execErr := tx.ExecContext(ctx, `
 			UPDATE stock_levels
 			SET available_qty = available_qty + $1,
 			    reserved_qty  = reserved_qty  - $1,
@@ -254,9 +254,9 @@ func (m *StockManager) Release(ctx context.Context, orderID string) error {
 			WHERE product_id = $2`,
 			r.Quantity, r.ProductID,
 		)
-		if err != nil {
-			span.RecordError(err)
-			return fmt.Errorf("StockManager.Release: return stock for %s: %w", r.ProductID, err)
+		if execErr != nil {
+			span.RecordError(execErr)
+			return fmt.Errorf("StockManager.Release: return stock for %s: %w", r.ProductID, execErr)
 		}
 	}
 

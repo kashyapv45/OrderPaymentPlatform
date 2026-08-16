@@ -13,6 +13,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/org/platform/services/order-service/internal/domain/order"
+	"github.com/org/platform/services/order-service/internal/saga"
 )
 
 // ── Database Connection ───────────────────────────────────────
@@ -283,6 +284,94 @@ type SagaRepository struct {
 // NewSagaRepository creates a new SagaRepository.
 func NewSagaRepository(db *sql.DB, tracer trace.Tracer) *SagaRepository {
 	return &SagaRepository{db: db, tracer: tracer}
+}
+
+// Create persists a new saga record.
+func (r *SagaRepository) Create(ctx context.Context, rec *saga.Record) error {
+	ctx, span := r.tracer.Start(ctx, "postgres.SagaRepository.Create", trace.WithAttributes(attribute.String("order_id", rec.OrderID)))
+	defer span.End()
+
+	if rec.ID == "" {
+		rec.ID = uuid.NewString()
+	}
+	_, err := r.db.ExecContext(ctx, `
+		INSERT INTO saga_records (id, order_id, state, payload, last_event, retry_count, timeout_at, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+		rec.ID, rec.OrderID, string(rec.State), rec.Payload, rec.LastEvent, rec.RetryCount, rec.TimeoutAt, rec.CreatedAt, rec.UpdatedAt,
+	)
+	return err
+}
+
+// GetByOrderID retrieves a saga record by order ID.
+func (r *SagaRepository) GetByOrderID(ctx context.Context, orderID string) (*saga.Record, error) {
+	ctx, span := r.tracer.Start(ctx, "postgres.SagaRepository.GetByOrderID", trace.WithAttributes(attribute.String("order_id", orderID)))
+	defer span.End()
+
+	var rec saga.Record
+	var stateStr string
+	err := r.db.QueryRowContext(ctx, `
+		SELECT id, order_id, state, payload, last_event, retry_count, timeout_at, created_at, updated_at
+		FROM saga_records WHERE order_id = $1`, orderID,
+	).Scan(
+		&rec.ID, &rec.OrderID, &stateStr, &rec.Payload, &rec.LastEvent, &rec.RetryCount, &rec.TimeoutAt, &rec.CreatedAt, &rec.UpdatedAt,
+	)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, fmt.Errorf("saga record not found")
+		}
+		return nil, err
+	}
+	rec.State = saga.State(stateStr)
+	return &rec, nil
+}
+
+// UpdateState updates the saga state.
+func (r *SagaRepository) UpdateState(ctx context.Context, orderID string, newState saga.State, lastEvent string) error {
+	ctx, span := r.tracer.Start(ctx, "postgres.SagaRepository.UpdateState", trace.WithAttributes(attribute.String("order_id", orderID)))
+	defer span.End()
+
+	res, err := r.db.ExecContext(ctx, `
+		UPDATE saga_records
+		SET state = $1, last_event = $2, updated_at = NOW()
+		WHERE order_id = $3`,
+		string(newState), lastEvent, orderID,
+	)
+	if err != nil {
+		return err
+	}
+	rows, _ := res.RowsAffected()
+	if rows == 0 {
+		return fmt.Errorf("saga record not found")
+	}
+	return nil
+}
+
+// ListTimedOut retrieves timed-out saga records.
+func (r *SagaRepository) ListTimedOut(ctx context.Context, before time.Time) ([]*saga.Record, error) {
+	ctx, span := r.tracer.Start(ctx, "postgres.SagaRepository.ListTimedOut")
+	defer span.End()
+
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT id, order_id, state, payload, last_event, retry_count, timeout_at, created_at, updated_at
+		FROM saga_records WHERE timeout_at < $1 AND state NOT IN ('COMPLETED', 'CANCELLED')
+		ORDER BY timeout_at ASC LIMIT 100`, before,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var records []*saga.Record
+	for rows.Next() {
+		var rec saga.Record
+		var stateStr string
+		if err := rows.Scan(&rec.ID, &rec.OrderID, &stateStr, &rec.Payload, &rec.LastEvent, &rec.RetryCount, &rec.TimeoutAt, &rec.CreatedAt, &rec.UpdatedAt); err != nil {
+			return nil, err
+		}
+		rec.State = saga.State(stateStr)
+		records = append(records, &rec)
+	}
+	return records, rows.Err()
 }
 
 // ── Private Helpers ───────────────────────────────────────────

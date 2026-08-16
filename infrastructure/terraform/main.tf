@@ -48,11 +48,11 @@ module "vpc" {
   private_subnets = var.private_subnet_cidrs
   public_subnets  = var.public_subnet_cidrs
 
-  enable_nat_gateway     = true
-  single_nat_gateway     = false   # One NAT GW per AZ for HA
-  enable_vpn_gateway     = false
-  enable_dns_hostnames   = true
-  enable_dns_support     = true
+  enable_nat_gateway   = true
+  single_nat_gateway   = false # One NAT GW per AZ for HA
+  enable_vpn_gateway   = false
+  enable_dns_hostnames = true
+  enable_dns_support   = true
 
   # Required for EKS
   public_subnet_tags = {
@@ -80,13 +80,13 @@ module "eks" {
   # (Enabled by default in v20, enable_irsa variable was removed)
 
   cluster_endpoint_private_access = true
-  cluster_endpoint_public_access  = true   # Disable in hardened prod
+  cluster_endpoint_public_access  = true # Disable in hardened prod
 
   # Cluster addons
   cluster_addons = {
-    coredns    = { most_recent = true }
-    kube-proxy = { most_recent = true }
-    vpc-cni    = { most_recent = true }
+    coredns            = { most_recent = true }
+    kube-proxy         = { most_recent = true }
+    vpc-cni            = { most_recent = true }
     aws-ebs-csi-driver = { most_recent = true }
   }
 
@@ -115,8 +115,8 @@ module "eks" {
       desired_size   = 3
 
       labels = {
-        nodegroup    = "payment"
-        "pci-scope"  = "true"
+        nodegroup   = "payment"
+        "pci-scope" = "true"
       }
       taints = {
         dedicated = {
@@ -149,8 +149,8 @@ module "order_rds" {
   source  = "terraform-aws-modules/rds/aws"
   version = "~> 6.0"
 
-  identifier = "${var.cluster_name}-order-db"
-  engine     = "postgres"
+  identifier     = "${var.cluster_name}-order-db"
+  engine         = "postgres"
   engine_version = "16.1"
   instance_class = "db.r6g.2xlarge"
 
@@ -209,7 +209,7 @@ resource "aws_db_instance" "order_read_replica_1" {
   instance_class      = "db.r6g.xlarge"
   publicly_accessible = false
   availability_zone   = var.availability_zones[1]
-  tags = { Service = "order", Role = "read-replica" }
+  tags                = { Service = "order", Role = "read-replica" }
 }
 
 resource "aws_db_instance" "order_read_replica_2" {
@@ -218,7 +218,7 @@ resource "aws_db_instance" "order_read_replica_2" {
   instance_class      = "db.r6g.xlarge"
   publicly_accessible = false
   availability_zone   = var.availability_zones[2]
-  tags = { Service = "order", Role = "read-replica" }
+  tags                = { Service = "order", Role = "read-replica" }
 }
 
 # ── ElastiCache Redis Cluster ─────────────────────────────────
@@ -230,20 +230,20 @@ resource "aws_elasticache_replication_group" "platform_redis" {
   port                 = 6379
   parameter_group_name = aws_elasticache_parameter_group.redis_params.name
 
-  num_cache_clusters = 3   # 3 node cluster (1 primary + 2 replicas)
+  num_cache_clusters         = 3 # 3 node cluster (1 primary + 2 replicas)
   automatic_failover_enabled = true
   multi_az_enabled           = true
 
   subnet_group_name  = aws_elasticache_subnet_group.redis_subnet.name
   security_group_ids = [aws_security_group.redis_sg.id]
 
-  at_rest_encryption_enabled  = true
-  transit_encryption_enabled  = true
-  auth_token                  = var.redis_auth_token   # from Vault / SSM
+  at_rest_encryption_enabled = true
+  transit_encryption_enabled = true
+  auth_token                 = var.redis_auth_token # from Vault / SSM
 
   snapshot_retention_limit = 3
-  snapshot_window         = "02:00-03:00"
-  maintenance_window      = "Mon:03:00-Mon:04:00"
+  snapshot_window          = "02:00-03:00"
+  maintenance_window       = "Mon:03:00-Mon:04:00"
 
   log_delivery_configuration {
     destination      = aws_cloudwatch_log_group.redis_logs.name
@@ -282,7 +282,7 @@ resource "aws_msk_cluster" "platform_kafka" {
 
     storage_info {
       ebs_storage_info {
-        volume_size = 2000   # GB
+        volume_size = 2000 # GB
         provisioned_throughput {
           enabled           = true
           volume_throughput = 250
@@ -308,7 +308,7 @@ resource "aws_msk_cluster" "platform_kafka" {
 
   open_monitoring {
     prometheus {
-      jmx_exporter  { enabled_in_broker = true }
+      jmx_exporter { enabled_in_broker = true }
       node_exporter { enabled_in_broker = true }
     }
   }
