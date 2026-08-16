@@ -67,10 +67,7 @@ linters-settings:
   goimports:
     local-prefixes: github.com/org/platform
 
-  gocritic:
-    disabled-checks:
-      - hugeParam       # Acceptable for domain structs
-      - rangeValCopy    # Fine for small value types
+
 
 issues:
   # Maximum issues per linter
