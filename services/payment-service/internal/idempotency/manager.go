@@ -39,8 +39,6 @@ const (
 	keyPrefix = "idem:payment:"
 	// lockPrefix is the Redlock mutex namespace.
 	lockPrefix = "lock:payment:"
-	// defaultTTL is how long idempotency keys are retained.
-	defaultTTL = 24 * time.Hour
 	// lockExpiry is how long a Redlock mutex is held before auto-expiry.
 	lockExpiry = 30 * time.Second
 )
@@ -119,10 +117,10 @@ func (m *Manager) CheckOrLock(ctx context.Context, idempotencyKey string) (*Cach
 		redsync.WithRetryDelay(100*time.Millisecond),
 	)
 
-	if err := mutex.LockContext(ctx); err != nil {
+	if lockErr := mutex.LockContext(ctx); lockErr != nil {
 		// Lock contention: another instance is processing this key right now.
 		// Retry after a brief delay to allow the other instance to complete.
-		return nil, nil, fmt.Errorf("CheckOrLock: acquire lock: %w", err)
+		return nil, nil, fmt.Errorf("CheckOrLock: acquire lock: %w", lockErr)
 	}
 
 	// Re-check after acquiring lock (TOCTOU guard)

@@ -180,7 +180,7 @@ func (o *Orchestrator) HandleInventoryFailed(ctx context.Context, ev events.Inve
 	)
 	defer span.End()
 
-	if err := o.sagaRepo.UpdateState(ctx, ev.OrderID, StateCancelled, events.EventTypeInventoryFailed); err != nil {
+	if err := o.sagaRepo.UpdateState(ctx, ev.OrderID, StateCanceled, events.EventTypeInventoryFailed); err != nil {
 		return fmt.Errorf("saga.HandleInventoryFailed: update state: %w", err)
 	}
 
