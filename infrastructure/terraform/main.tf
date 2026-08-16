@@ -205,7 +205,7 @@ module "order_rds" {
 # ── RDS Read Replicas ─────────────────────────────────────────
 resource "aws_db_instance" "order_read_replica_1" {
   identifier          = "${var.cluster_name}-order-db-replica-1"
-  replicate_source_db = module.order_rds.db_instance_id
+  replicate_source_db = module.order_rds.db_instance_identifier
   instance_class      = "db.r6g.xlarge"
   publicly_accessible = false
   availability_zone   = var.availability_zones[1]
@@ -214,7 +214,7 @@ resource "aws_db_instance" "order_read_replica_1" {
 
 resource "aws_db_instance" "order_read_replica_2" {
   identifier          = "${var.cluster_name}-order-db-replica-2"
-  replicate_source_db = module.order_rds.db_instance_id
+  replicate_source_db = module.order_rds.db_instance_identifier
   instance_class      = "db.r6g.xlarge"
   publicly_accessible = false
   availability_zone   = var.availability_zones[2]
@@ -313,10 +313,12 @@ resource "aws_msk_cluster" "platform_kafka" {
     }
   }
 
-  broker_logs {
-    cloudwatch_logs {
-      enabled   = true
-      log_group = aws_cloudwatch_log_group.kafka_logs.name
+  logging_info {
+    broker_logs {
+      cloudwatch_logs {
+        enabled   = true
+        log_group = aws_cloudwatch_log_group.kafka_logs.name
+      }
     }
   }
 
