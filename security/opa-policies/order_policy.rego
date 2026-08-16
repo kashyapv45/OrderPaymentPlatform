@@ -12,6 +12,11 @@ import future.keywords.if
 # Default deny — fail closed
 default allow = false
 
+allow if {
+    is_allowed
+    not is_denied
+}
+
 # ── Input Schema ─────────────────────────────────────────────
 # input.method       string  — "GET" | "POST" | "PATCH" | "DELETE"
 # input.path         array   — ["v1", "orders", "<order_id>"]
@@ -40,20 +45,20 @@ can_cancel_orders if { "orders:cancel" in input.user.scopes }
 # ── Allow Rules ───────────────────────────────────────────────
 
 # RULE 1: Admin can do anything to orders
-allow if {
+is_allowed if {
     is_admin
     input.method in {"GET", "POST", "PATCH", "DELETE"}
 }
 
 # RULE 2: Support can read any order within the same tenant
-allow if {
+is_allowed if {
     is_support
     input.method == "GET"
     input.user.tenant_id == input.resource.tenant_id
 }
 
 # RULE 3: Customer can read their own order
-allow if {
+is_allowed if {
     is_customer
     input.method == "GET"
     can_read_orders
@@ -62,7 +67,7 @@ allow if {
 }
 
 # RULE 4: Customer can create an order (POST to collection)
-allow if {
+is_allowed if {
     is_customer
     input.method == "POST"
     can_write_orders
@@ -70,7 +75,7 @@ allow if {
 }
 
 # RULE 5: Customer can list their own orders (with customer_id filter)
-allow if {
+is_allowed if {
     is_customer
     input.method == "GET"
     can_read_orders
@@ -80,7 +85,7 @@ allow if {
 }
 
 # RULE 6: Customer can cancel their own PENDING order
-allow if {
+is_allowed if {
     is_customer
     input.method == "PATCH"
     can_cancel_orders
@@ -92,13 +97,10 @@ allow if {
 # ── Cross-Tenant Deny ─────────────────────────────────────────
 
 # Always deny cross-tenant access (highest priority)
-deny if {
+is_denied if {
     input.resource.tenant_id != null
     input.user.tenant_id != input.resource.tenant_id
 }
-
-# Deny if explicit deny rule fires
-allow = false if { deny }
 
 # ── Helper Rules ─────────────────────────────────────────────
 

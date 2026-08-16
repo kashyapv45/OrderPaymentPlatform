@@ -10,24 +10,29 @@ import future.keywords.if
 
 default allow = false
 
+allow if {
+    is_allowed
+    not is_denied
+}
+
 # ── Allow Rules ───────────────────────────────────────────────
 
 # Only admins can read raw payment records directly
-allow if {
+is_allowed if {
     "admin" in input.user.roles
     input.method == "GET"
 }
 
 # Service-to-service: Order Service can trigger payments
 # Identified by SPIFFE identity from Istio mTLS certificate
-allow if {
+is_allowed if {
     input.peer.principal == "spiffe://platform.internal/ns/order/sa/order-service-sa"
     input.method == "POST"
     input.path[0] == "payments"
 }
 
 # Customers can only view payment status for their own orders (not raw card data)
-allow if {
+is_allowed if {
     "customer" in input.user.roles
     input.method == "GET"
     "payments:read" in input.user.scopes
@@ -37,22 +42,22 @@ allow if {
 }
 
 # Support can read payment status but never raw gateway tokens
-allow if {
+is_allowed if {
     "support" in input.user.roles
     input.method == "GET"
     input.user.tenant_id == input.resource.tenant_id
 }
 
 # Refund: only admins or support with explicit scope
-allow if {
+is_allowed if {
     input.method == "POST"
-    input.path[len(input.path)-1] == "refunds"
+    input.path[count(input.path)-1] == "refunds"
     "admin" in input.user.roles
 }
 
-allow if {
+is_allowed if {
     input.method == "POST"
-    input.path[len(input.path)-1] == "refunds"
+    input.path[count(input.path)-1] == "refunds"
     "support" in input.user.roles
     "payments:refund" in input.user.scopes
     input.body.amount <= 500   # Support can only refund up to $500 without approval
@@ -70,12 +75,10 @@ response_contains_sensitive_fields if {
 
 # Deny if too many payment requests from the same user in the time window
 # (Enforced separately via API Gateway token bucket — this is belt-and-suspenders)
-deny if {
+is_denied if {
     input.user.payment_request_count > 10
     input.time_window_seconds < 60
 }
-
-allow = false if { deny }
 
 # ── Audit ─────────────────────────────────────────────────────
 
