@@ -16,9 +16,7 @@ jobs:
   lint:
     name: Lint & Static Analysis
     runs-on: ubuntu-latest
-    # Suppress the Node 20 deprecation info message from golangci-lint-action
-    env:
-      ACTIONS_ALLOW_USE_UNSECURE_NODE_VERSION: true
+
     strategy:
       fail-fast: false
       matrix:
@@ -143,7 +141,11 @@ jobs:
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: true
-          cache-dependency-path: services/${{ matrix.service }}/go.mod
+          cache-dependency-path: |
+            go.work
+            go.work.sum
+            services/${{ matrix.service }}/go.mod
+            shared/go.mod
 
       - name: Build (${{ matrix.service }})
         working-directory: services/${{ matrix.service }}
@@ -200,7 +202,7 @@ jobs:
 
       - name: Build and push
         if: steps.dockerfile-check.outputs.exists == 'true'
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v6
         with:
           context: .
           file: services/${{ matrix.service }}/Dockerfile

@@ -11,15 +11,25 @@ RUN apk add --no-cache git ca-certificates tzdata
 
 WORKDIR /build
 
-# Copy workspace definitions and required modules
-COPY go.work ./
+# Copy workspace file and ALL service go.mod/go.sum stubs so the
+# Go workspace resolver can find every module listed in go.work.
+# We only need the full source for order-service; the other services
+# are workspace peers but their source is not required to build this image.
+COPY go.work go.work.sum ./
 COPY shared/ ./shared/
 COPY databases/ ./databases/
 COPY services/order-service/ ./services/order-service/
 
+# Stub out the other workspace modules with just their go.mod/go.sum
+# so `go mod download` can satisfy the workspace without their full source.
+COPY services/payment-service/go.mod   ./services/payment-service/go.mod
+COPY services/payment-service/go.sum   ./services/payment-service/go.sum
+COPY services/inventory-service/go.mod ./services/inventory-service/go.mod
+COPY services/inventory-service/go.sum ./services/inventory-service/go.sum
+
 WORKDIR /build/services/order-service
 
-# Cache dependencies
+# Cache dependencies (workspace-aware; all sibling go.mod files are present)
 RUN go mod download && go mod verify
 
 # Build the binary with optimizations
