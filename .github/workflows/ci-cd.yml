@@ -143,7 +143,6 @@ jobs:
           cache: true
           cache-dependency-path: |
             go.work
-            go.work.sum
             services/${{ matrix.service }}/go.mod
             shared/go.mod
 

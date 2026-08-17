@@ -53,8 +53,8 @@ COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=builder /usr/share/zoneinfo /usr/share/zoneinfo
 # Copy the binary
 COPY --from=builder /bin/order-service /order-service
-# Copy goose for init container migrations
-COPY --from=builder /root/go/bin/goose /goose
+# Copy goose for init container migrations (GOPATH=/go in golang:alpine)
+COPY --from=builder /go/bin/goose /goose
 # Copy migration files
 COPY --from=builder /build/databases/order-service/migrations /migrations
 
@@ -63,8 +63,8 @@ USER 65534:65534
 
 EXPOSE 8080 9090 9200
 
-# Health check
-HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-    CMD ["/order-service", "-health-check"]
+# NOTE: No HEALTHCHECK — scratch has no shell or HTTP client.
+# Health checking is handled by Kubernetes liveness/readiness probes
+# hitting /health and /readiness on port 8080.
 
 ENTRYPOINT ["/order-service"]
