@@ -15,7 +15,7 @@ WORKDIR /build
 # Go workspace resolver can find every module listed in go.work.
 # We only need the full source for order-service; the other services
 # are workspace peers but their source is not required to build this image.
-COPY go.work go.work.sum ./
+COPY go.work ./
 COPY shared/ ./shared/
 COPY databases/ ./databases/
 COPY services/order-service/ ./services/order-service/
