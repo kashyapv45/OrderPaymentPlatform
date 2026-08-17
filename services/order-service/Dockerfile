@@ -40,8 +40,9 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
       -o /bin/order-service \
       ./cmd/main.go
 
-# Install goose for database migrations
-RUN go install github.com/pressly/goose/v3/cmd/goose@latest
+# Install goose for database migrations.
+# GOWORK=off is required: `go install pkg@version` is not allowed in workspace mode.
+RUN GOWORK=off go install github.com/pressly/goose/v3/cmd/goose@v3.20.0
 
 # ── Stage 2: Production Image ─────────────────────────────────
 FROM scratch
